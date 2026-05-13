@@ -1,4 +1,4 @@
-from typing import List, Tuple
+from typing import Any, List, Tuple
 
 import numpy as np
 import torch
@@ -50,8 +50,9 @@ class GeometricVerifier(IPairwiseModel):
         self.descriptor = descriptor
         self.min_good_matches = min_good_matches
         self.lowe_ratio = lowe_ratio
-        self.ransac_reproj_threshold = ransac_reproj_threshold    
-    def _build_detector(self) -> Tuple[object, object]:
+        self.ransac_reproj_threshold = ransac_reproj_threshold
+
+    def _build_detector(self) -> Tuple[Any, Any]:
         """Build OpenCV detector and matcher based on descriptor type."""
         try:
             import cv2
@@ -61,10 +62,10 @@ class GeometricVerifier(IPairwiseModel):
             ) from e
 
         if self.descriptor == "sift":
-            detector = cv2.SIFT_create()
+            detector = cv2.SIFT_create()  # type: ignore[attr-defined]
             matcher = cv2.BFMatcher(cv2.NORM_L2, crossCheck=False)
         elif self.descriptor == "orb":
-            detector = cv2.ORB_create()
+            detector = cv2.ORB_create()  # type: ignore[attr-defined]
             matcher = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=False)
         else:
             raise ValueError(
@@ -73,16 +74,16 @@ class GeometricVerifier(IPairwiseModel):
         return detector, matcher
 
     @staticmethod
-    def _tensor_to_gray(x: Tensor) -> "np.ndarray":
+    def _tensor_to_gray(x: Tensor) -> np.ndarray:  # type: ignore[type-arg]
         """Convert image tensor [C, H, W] float[0,1] to grayscale uint8 numpy [H, W]."""
         import cv2
 
         img = x.detach().cpu().permute(1, 2, 0).numpy()
         img = (img * 255.0).clip(0, 255).astype(np.uint8)
-        return cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+        return cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)  # type: ignore[return-value]
 
-    def _count_inliers(self, img1: "np.ndarray", img2: "np.ndarray") -> float:
-        """Run SIFT/ORB + RANSAC on a single pair, return inlier count.
+    def _count_inliers(self, img1: np.ndarray, img2: np.ndarray) -> float:  # type: ignore[type-arg]
+        """Run descriptor matching + RANSAC on a single pair, return inlier count.
 
         Returns 0.0 if not enough keypoints or matches are found.
         """
@@ -100,7 +101,7 @@ class GeometricVerifier(IPairwiseModel):
         matches = matcher.knnMatch(des1, des2, k=2)
 
         # Lowe's ratio test
-        good: List = []
+        good: List[Any] = []
         for pair in matches:
             if len(pair) == 2:
                 m, n = pair
@@ -110,8 +111,8 @@ class GeometricVerifier(IPairwiseModel):
         if len(good) < self.min_good_matches:
             return 0.0
 
-        src_pts = np.float32([kp1[m.queryIdx].pt for m in good]).reshape(-1, 1, 2)
-        dst_pts = np.float32([kp2[m.trainIdx].pt for m in good]).reshape(-1, 1, 2)
+        src_pts = np.array([kp1[m.queryIdx].pt for m in good], dtype=np.float32).reshape(-1, 1, 2)
+        dst_pts = np.array([kp2[m.trainIdx].pt for m in good], dtype=np.float32).reshape(-1, 1, 2)
 
         _, mask = cv2.findHomography(src_pts, dst_pts, cv2.RANSAC, self.ransac_reproj_threshold)
 
@@ -139,11 +140,10 @@ class GeometricVerifier(IPairwiseModel):
             gray1 = self._tensor_to_gray(x1[i])
             gray2 = self._tensor_to_gray(x2[i])
             inliers = self._count_inliers(gray1, gray2)
-            scores.append(-inliers)  # negative: more inliers = lower score = better rank
+            scores.append(-inliers)
 
         return torch.tensor(scores, dtype=torch.float32)
 
     def predict(self, x1: Tensor, x2: Tensor) -> Tensor:
         """Inference method. Equivalent to ``forward()`` since there is no training."""
         return self.forward(x1, x2)
-    
