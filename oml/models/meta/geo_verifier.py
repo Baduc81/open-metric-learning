@@ -1,4 +1,4 @@
-from typing import List, Optional, Tuple
+from typing import List, Tuple
 
 import numpy as np
 import torch
@@ -50,8 +50,7 @@ class GeometricVerifier(IPairwiseModel):
         self.descriptor = descriptor
         self.min_good_matches = min_good_matches
         self.lowe_ratio = lowe_ratio
-        self.ransac_reproj_threshold = ransac_reproj_threshold
-    
+        self.ransac_reproj_threshold = ransac_reproj_threshold    
     def _build_detector(self) -> Tuple[object, object]:
         """Build OpenCV detector and matcher based on descriptor type."""
         try:
@@ -147,3 +146,4 @@ class GeometricVerifier(IPairwiseModel):
     def predict(self, x1: Tensor, x2: Tensor) -> Tensor:
         """Inference method. Equivalent to ``forward()`` since there is no training."""
         return self.forward(x1, x2)
+    
