@@ -73,3 +73,10 @@ ConcatSiamese
     .. automethod:: predict
     .. automethod:: freeze
     .. automethod:: unfreeze
+
+GeometricVerifier
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.. autoclass:: oml.models.meta.geo_verifier.GeometricVerifier
+   :undoc-members:
+   :show-inheritance:
+   :members: forward, predict
