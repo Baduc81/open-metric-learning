@@ -5,6 +5,7 @@ from oml.models.meta.siamese import (
     LinearTrivialDistanceSiamese,
     TrivialDistanceSiamese,
 )
+from oml.models.meta.geo_verifier import GeometricVerifier
 from oml.models.resnet.extractor import ResnetExtractor
 from oml.models.texts.huggingface import HFWrapper
 from oml.models.vit_clip.extractor import ViTCLIPExtractor

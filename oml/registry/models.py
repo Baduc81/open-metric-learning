@@ -10,6 +10,7 @@ from oml.models.meta.siamese import (
     LinearTrivialDistanceSiamese,
     TrivialDistanceSiamese,
 )
+from oml.models.meta.geo_verifier import GeometricVerifier
 from oml.models.resnet.extractor import ResnetExtractor
 from oml.models.vit_clip.extractor import ViTCLIPExtractor
 from oml.models.vit_dino.extractor import ViTExtractor
@@ -28,6 +29,7 @@ PAIRWISE_MODELS_REGISTRY = {
     "linear_siamese": LinearTrivialDistanceSiamese,
     "concat_siamese": ConcatSiamese,
     "trivial_distance_siamese": TrivialDistanceSiamese,
+    "geo_verifier": GeometricVerifier,
 }
 
 
