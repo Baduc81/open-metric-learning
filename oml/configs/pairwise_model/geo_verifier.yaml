@@ -1,0 +1,6 @@
+name: geo_verifier
+args:
+  descriptor: sift
+  min_good_matches: 4
+  lowe_ratio: 0.75
+  ransac_reproj_threshold: 5.0
