@@ -51,3 +51,99 @@ class GeometricVerifier(IPairwiseModel):
         self.min_good_matches = min_good_matches
         self.lowe_ratio = lowe_ratio
         self.ransac_reproj_threshold = ransac_reproj_threshold
+    
+    def _build_detector(self) -> Tuple[object, object]:
+        """Build OpenCV detector and matcher based on descriptor type."""
+        try:
+            import cv2
+        except ImportError as e:
+            raise ImportError(
+                "opencv-python is required. Install with: pip install opencv-python"
+            ) from e
+
+        if self.descriptor == "sift":
+            detector = cv2.SIFT_create()
+            matcher = cv2.BFMatcher(cv2.NORM_L2, crossCheck=False)
+        elif self.descriptor == "orb":
+            detector = cv2.ORB_create()
+            matcher = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=False)
+        else:
+            raise ValueError(
+                f"Unknown descriptor '{self.descriptor}'. Choose 'sift' or 'orb'."
+            )
+        return detector, matcher
+
+    @staticmethod
+    def _tensor_to_gray(x: Tensor) -> "np.ndarray":
+        """Convert image tensor [C, H, W] float[0,1] to grayscale uint8 numpy [H, W]."""
+        import cv2
+
+        img = x.detach().cpu().permute(1, 2, 0).numpy()
+        img = (img * 255.0).clip(0, 255).astype(np.uint8)
+        return cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+
+    def _count_inliers(self, img1: "np.ndarray", img2: "np.ndarray") -> float:
+        """Run SIFT/ORB + RANSAC on a single pair, return inlier count.
+
+        Returns 0.0 if not enough keypoints or matches are found.
+        """
+        import cv2
+
+        detector, matcher = self._build_detector()
+        kp1, des1 = detector.detectAndCompute(img1, None)
+        kp2, des2 = detector.detectAndCompute(img2, None)
+
+        if des1 is None or des2 is None:
+            return 0.0
+        if len(kp1) < self.min_good_matches or len(kp2) < self.min_good_matches:
+            return 0.0
+
+        matches = matcher.knnMatch(des1, des2, k=2)
+
+        # Lowe's ratio test
+        good: List = []
+        for pair in matches:
+            if len(pair) == 2:
+                m, n = pair
+                if m.distance < self.lowe_ratio * n.distance:
+                    good.append(m)
+
+        if len(good) < self.min_good_matches:
+            return 0.0
+
+        src_pts = np.float32([kp1[m.queryIdx].pt for m in good]).reshape(-1, 1, 2)
+        dst_pts = np.float32([kp2[m.trainIdx].pt for m in good]).reshape(-1, 1, 2)
+
+        _, mask = cv2.findHomography(src_pts, dst_pts, cv2.RANSAC, self.ransac_reproj_threshold)
+
+        if mask is None:
+            return 0.0
+
+        return float(mask.sum())
+
+    def forward(self, x1: Tensor, x2: Tensor) -> Tensor:
+        """Compute pairwise scores for a batch of image pairs.
+
+        ``PairwiseReranker`` ranks by ascending score (like a distance), so we
+        return the **negative** inlier count: a high inlier count (= similar
+        images) maps to a low (negative) score, which rises to the top.
+
+        Args:
+            x1: Query image batch of shape ``[B, C, H, W]``.
+            x2: Gallery image batch of shape ``[B, C, H, W]``.
+
+        Returns:
+            Tensor of shape ``[B]`` with pairwise scores (negative inlier count).
+        """
+        scores = []
+        for i in range(x1.shape[0]):
+            gray1 = self._tensor_to_gray(x1[i])
+            gray2 = self._tensor_to_gray(x2[i])
+            inliers = self._count_inliers(gray1, gray2)
+            scores.append(-inliers)  # negative: more inliers = lower score = better rank
+
+        return torch.tensor(scores, dtype=torch.float32)
+
+    def predict(self, x1: Tensor, x2: Tensor) -> Tensor:
+        """Inference method. Equivalent to ``forward()`` since there is no training."""
+        return self.forward(x1, x2)
