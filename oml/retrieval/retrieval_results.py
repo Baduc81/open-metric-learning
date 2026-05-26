@@ -1,7 +1,10 @@
 import warnings
 from copy import deepcopy
 from pprint import pformat
-from typing import Callable, List, Optional, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Callable, List, Optional, Sequence, Tuple, Union
+
+if TYPE_CHECKING:
+    from oml.retrieval.vector_index import IVectorIndex
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -202,6 +205,51 @@ class RetrievalResults:
             top_n=n_items,
             verbose=verbose,
         )
+
+        return RetrievalResults(distances=distances, retrieved_ids=retrieved_ids, gt_ids=gt_ids)
+
+    @classmethod
+    def from_index(
+        cls,
+        index: "IVectorIndex",
+        embeddings_query: FloatTensor,
+        dataset_query: Union[IBaseDataset, ILabeledDataset],
+        dataset_gallery: Union[IBaseDataset, ILabeledDataset],
+        n_items: int = 100,
+    ) -> "RetrievalResults":
+        """
+        Build RetrievalResults using a pre-built vector index over gallery embeddings.
+
+        Dùng khi gallery lớn và cố định: build index một lần, gọi method này
+        cho mỗi batch query mới mà không cần xử lý lại gallery.
+
+        Args:
+            index: IVectorIndex đã được populate (SklearnKNNIndex, FaissIndex, QdrantIndex).
+            embeddings_query: Query embeddings [n_query, emb_dim].
+            dataset_query: Dataset queries, length = n_query.
+            dataset_gallery: Dataset gallery, length = n_gallery.
+            n_items: Số gallery item gần nhất cần lấy mỗi query.
+
+        Returns:
+            RetrievalResults với distances và retrieved_ids cho mỗi query.
+            gt_ids được tính tự động nếu cả hai dataset là ILabeledDataset.
+        """
+        assert len(embeddings_query) == len(dataset_query), \
+            "Embeddings and dataset must have the same size."
+
+        distances_2d, retrieved_ids_2d = index.search(embeddings_query, top_n=n_items)
+
+        distances = [distances_2d[i] for i in range(len(distances_2d))]
+        retrieved_ids = [retrieved_ids_2d[i] for i in range(len(retrieved_ids_2d))]
+
+        gt_ids: Optional[List[LongTensor]] = None
+        if isinstance(dataset_query, ILabeledDataset) and isinstance(dataset_gallery, ILabeledDataset):
+            labels_query = torch.as_tensor(dataset_query.get_labels())
+            labels_gallery = torch.as_tensor(dataset_gallery.get_labels())
+            gt_ids = []
+            for q_label in labels_query:
+                matches = (labels_gallery == q_label).nonzero(as_tuple=False).squeeze(1)
+                gt_ids.append(matches)
 
         return RetrievalResults(distances=distances, retrieved_ids=retrieved_ids, gt_ids=gt_ids)
 
